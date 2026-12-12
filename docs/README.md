@@ -14,5 +14,6 @@ SNS에서 캡처하고, 메모장에 적고, 서점 장바구니에 담아 둔 �
 | [02_interview.md](02_interview.md) | 설문 응답에서 확인한 행동과 시장조사 가설 비교 |
 | [03_domain-story.md](03_domain-story.md) | 책을 발견한 뒤의 지금 방식과 바뀐 방식 |
 | [04_prd.md](04_prd.md) | MVP 핵심 흐름·범위·행동 지표 초안 |
+| [decisions.md](decisions.md) | 확정된 설계 결정과 남은 구현 세부사항 |
 
 [프로젝트 첫 화면으로 돌아가기](../README.md)
