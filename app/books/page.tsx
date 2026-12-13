@@ -11,6 +11,7 @@ import { AcquireForm } from "./acquire-form";
 import { StartReadingForm } from "./start-reading-form";
 import { FinishReadingForm } from "./finish-reading-form";
 import { ReadingNoteForm } from "./reading-note-form";
+import { FinishedRatingForm } from "./finished-rating-form";
 
 type Entry = {
   id: string;
@@ -31,7 +32,7 @@ type ListedBook = {
   images: { coverUrl: string | null; spineUrl: string | null };
 };
 type BookView = "cover" | "spine";
-type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; finished?: string; directFinished?: string; note?: string; view?: string }>;
+type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; finished?: string; directFinished?: string; note?: string; rating?: string; view?: string }>;
 
 export default function BooksPage({ searchParams }: { searchParams: SearchParams }) {
   return <Suspense fallback={<main className="p-6">내 책 목록을 여는 중…</main>}><BooksContent searchParams={searchParams} /></Suspense>;
@@ -79,7 +80,10 @@ function BookCard({ item, view }: { item: ListedBook; view: BookView }) {
           <ReadingNoteForm bookId={entry.id} note={entry.reading_note} view={view} />
           <FinishReadingForm bookId={entry.id} view={view} />
         </>}
-        {entry.status === "finished" && <p className="mt-2 text-sm">{entry.rating === null ? "별점 없음" : `별점 ${entry.rating}점`}</p>}
+        {entry.status === "finished" && <>
+          <p className="mt-2 text-sm">{entry.rating === null ? "별점 없음" : `별점 ${entry.rating}점`}</p>
+          <FinishedRatingForm bookId={entry.id} rating={entry.rating} view={view} />
+        </>}
       </div>
     </article>
   );
@@ -121,7 +125,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     }
   }));
-  const { acquired, added, priority, reading, finished, directFinished, note, view: viewParam } = await searchParams;
+  const { acquired, added, priority, reading, finished, directFinished, note, rating, view: viewParam } = await searchParams;
   const view: BookView = viewParam === "spine" ? "spine" : "cover";
 
   return (
@@ -136,6 +140,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       {finished === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">다 읽음 목록으로 옮겼어요.</p>}
       {directFinished === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">예전에 다 읽은 책을 등록했어요.</p>}
       {note === "saved" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">읽는 중 메모를 저장했어요.</p>}
+      {rating === "saved" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">별점을 저장했어요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">목록을 불러오지 못했어요. DB 설정을 확인하고 다시 시도해 주세요.</p>}
       {!error && books.length === 0 && <div className="rounded border border-gray-300 p-6 text-gray-700">아직 등록한 책이 없어요.</div>}
       {!error && books.length > 0 && (
