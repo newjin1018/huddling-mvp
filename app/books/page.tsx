@@ -12,6 +12,7 @@ import { StartReadingForm } from "./start-reading-form";
 import { FinishReadingForm } from "./finish-reading-form";
 import { ReadingNoteForm } from "./reading-note-form";
 import { FinishedRatingForm } from "./finished-rating-form";
+import { DiscoveryContextForm } from "./discovery-context-form";
 
 type Entry = {
   id: string;
@@ -22,6 +23,8 @@ type Entry = {
   status: "wanted" | "acquired" | "reading" | "finished";
   rating: number | null;
   reason: string | null;
+  discovery_source: string | null;
+  source_link: string | null;
   reading_note: string | null;
   cover_kind: "example" | null;
   spine_kind: "example" | null;
@@ -32,7 +35,7 @@ type ListedBook = {
   images: { coverUrl: string | null; spineUrl: string | null };
 };
 type BookView = "cover" | "spine";
-type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; finished?: string; directFinished?: string; note?: string; rating?: string; view?: string }>;
+type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; finished?: string; directFinished?: string; note?: string; rating?: string; context?: string; view?: string }>;
 
 export default function BooksPage({ searchParams }: { searchParams: SearchParams }) {
   return <Suspense fallback={<main className="p-6">내 책 목록을 여는 중…</main>}><BooksContent searchParams={searchParams} /></Suspense>;
@@ -68,6 +71,9 @@ function BookCard({ item, view }: { item: ListedBook; view: BookView }) {
         {author && <p className="mt-1 text-sm text-gray-600">{author}</p>}
         {entry.status === "wanted" && <p className="mt-2 text-sm">{entry.priority === "now" ? "지금 당장 읽고 싶어요" : "나중에 읽고 싶어요"}</p>}
         {entry.reason && <p className="mt-1 text-sm">{entry.reason}</p>}
+        <p className="mt-2 text-sm">발견 경로: {entry.discovery_source ?? "없음"}</p>
+        {entry.source_link ? <a href={entry.source_link} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block break-all text-sm underline">저장한 링크 보기</a> : <p className="mt-1 text-sm text-gray-500">링크 없음</p>}
+        <DiscoveryContextForm bookId={entry.id} discoverySource={entry.discovery_source} sourceLink={entry.source_link} view={view} />
         {book?.productUrl && <a href={book.productUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline">예스24에서 보기</a>}
         {!book && entry.source_item_id && <p className="mt-2 text-xs text-gray-500">예스24 정보를 가져오지 못했어요. 나중에 새로고침해 주세요.</p>}
         {!imageUrl && <p className="mt-2 text-xs text-gray-500">{view === "cover" ? "표지" : "책등"} 예시 이미지</p>}
@@ -106,7 +112,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
 
   const { data, error } = await supabase
     .from("book_entries")
-    .select("id, source_item_id, title, author, priority, status, reason, reading_note, rating, cover_kind, spine_kind")
+    .select("id, source_item_id, title, author, priority, status, reason, discovery_source, source_link, reading_note, rating, cover_kind, spine_kind")
     .eq("owner_id", user.id)
     .in("status", ["wanted", "acquired", "reading", "finished"])
     .order("created_at", { ascending: false });
@@ -125,7 +131,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     }
   }));
-  const { acquired, added, priority, reading, finished, directFinished, note, rating, view: viewParam } = await searchParams;
+  const { acquired, added, priority, reading, finished, directFinished, note, rating, context, view: viewParam } = await searchParams;
   const view: BookView = viewParam === "spine" ? "spine" : "cover";
 
   return (
@@ -141,6 +147,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       {directFinished === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">예전에 다 읽은 책을 등록했어요.</p>}
       {note === "saved" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">읽는 중 메모를 저장했어요.</p>}
       {rating === "saved" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">별점을 저장했어요.</p>}
+      {context === "saved" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">발견 정보와 링크를 저장했어요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">목록을 불러오지 못했어요. DB 설정을 확인하고 다시 시도해 주세요.</p>}
       {!error && books.length === 0 && <div className="rounded border border-gray-300 p-6 text-gray-700">아직 등록한 책이 없어요.</div>}
       {!error && books.length > 0 && (
