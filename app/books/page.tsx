@@ -9,6 +9,7 @@ import { getVerifiedYes24Images } from "@/lib/yes24-images";
 import { PriorityForm } from "./priority-form";
 import { AcquireForm } from "./acquire-form";
 import { StartReadingForm } from "./start-reading-form";
+import { FinishReadingForm } from "./finish-reading-form";
 
 type Entry = {
   id: string;
@@ -16,7 +17,8 @@ type Entry = {
   title: string | null;
   author: string | null;
   priority: "now" | "later";
-  status: "wanted" | "acquired" | "reading";
+  status: "wanted" | "acquired" | "reading" | "finished";
+  rating: number | null;
   reason: string | null;
 };
 type ListedBook = {
@@ -25,7 +27,7 @@ type ListedBook = {
   images: { coverUrl: string | null; spineUrl: string | null };
 };
 type BookView = "cover" | "spine";
-type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; view?: string }>;
+type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; finished?: string; view?: string }>;
 
 export default function BooksPage({ searchParams }: { searchParams: SearchParams }) {
   return <Suspense fallback={<main className="p-6">내 책 목록을 여는 중…</main>}><BooksContent searchParams={searchParams} /></Suspense>;
@@ -68,6 +70,8 @@ function BookCard({ item, view }: { item: ListedBook; view: BookView }) {
           <AcquireForm bookId={entry.id} view={view} />
         </>}
         {entry.status === "acquired" && <StartReadingForm bookId={entry.id} view={view} />}
+        {entry.status === "reading" && <FinishReadingForm bookId={entry.id} view={view} />}
+        {entry.status === "finished" && <p className="mt-2 text-sm">{entry.rating === null ? "별점 없음" : `별점 ${entry.rating}점`}</p>}
       </div>
     </article>
   );
@@ -90,9 +94,9 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
 
   const { data, error } = await supabase
     .from("book_entries")
-    .select("id, source_item_id, title, author, priority, status, reason")
+    .select("id, source_item_id, title, author, priority, status, reason, rating")
     .eq("owner_id", user.id)
-    .in("status", ["wanted", "acquired", "reading"])
+    .in("status", ["wanted", "acquired", "reading", "finished"])
     .order("created_at", { ascending: false });
 
   const entries = (data ?? []) as Entry[];
@@ -109,7 +113,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     }
   }));
-  const { acquired, added, priority, reading, view: viewParam } = await searchParams;
+  const { acquired, added, priority, reading, finished, view: viewParam } = await searchParams;
   const view: BookView = viewParam === "spine" ? "spine" : "cover";
 
   return (
@@ -121,6 +125,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       {priority === "changed" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">책의 우선순위를 바꿨어요.</p>}
       {acquired === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">산 책 목록으로 옮겼어요.</p>}
       {reading === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">읽는 중 목록으로 옮겼어요.</p>}
+      {finished === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">다 읽음 목록으로 옮겼어요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">목록을 불러오지 못했어요. DB 설정을 확인하고 다시 시도해 주세요.</p>}
       {!error && books.length === 0 && <div className="rounded border border-gray-300 p-6 text-gray-700">아직 등록한 책이 없어요.</div>}
       {!error && books.length > 0 && (
@@ -133,6 +138,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
           <BookGroup title="나중에 읽고 싶어요" items={books.filter(({ entry }) => entry.status === "wanted" && entry.priority === "later")} view={view} />
           <BookGroup title="산 책" items={books.filter(({ entry }) => entry.status === "acquired")} view={view} />
           <BookGroup title="읽는 중" items={books.filter(({ entry }) => entry.status === "reading")} view={view} />
+          <BookGroup title="다 읽음" items={books.filter(({ entry }) => entry.status === "finished")} view={view} />
           <p className="text-xs text-gray-500">도서 정보 제공: 예스24 · 실제 사진을 확인할 수 없으면 예시 이미지로 표시해요.</p>
         </>
       )}
