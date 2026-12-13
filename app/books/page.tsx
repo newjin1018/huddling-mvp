@@ -20,6 +20,8 @@ type Entry = {
   status: "wanted" | "acquired" | "reading" | "finished";
   rating: number | null;
   reason: string | null;
+  cover_kind: "example" | null;
+  spine_kind: "example" | null;
 };
 type ListedBook = {
   entry: Entry;
@@ -37,7 +39,8 @@ function BookCard({ item, view }: { item: ListedBook; view: BookView }) {
   const { entry, book, images } = item;
   const title = book?.title ?? entry.title ?? `책 정보 확인 중 · #${entry.source_item_id ?? "-"}`;
   const author = book?.author ?? entry.author;
-  const imageUrl = view === "cover" ? images.coverUrl : images.spineUrl;
+  const isManualExample = view === "cover" ? entry.cover_kind === "example" : entry.spine_kind === "example";
+  const imageUrl = isManualExample ? null : view === "cover" ? images.coverUrl : images.spineUrl;
 
   return (
     <article className="flex gap-4 rounded border border-gray-300 p-4">
@@ -94,7 +97,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
 
   const { data, error } = await supabase
     .from("book_entries")
-    .select("id, source_item_id, title, author, priority, status, reason, rating")
+    .select("id, source_item_id, title, author, priority, status, reason, rating, cover_kind, spine_kind")
     .eq("owner_id", user.id)
     .in("status", ["wanted", "acquired", "reading", "finished"])
     .order("created_at", { ascending: false });

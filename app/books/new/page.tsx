@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { searchYes24Books, Yes24Error } from "@/lib/yes24";
 import { SaveBookForm } from "./save-form";
+import { SaveManualBookForm } from "./save-manual-form";
 
 type SearchParams = Promise<{ q?: string | string[] }>;
 
@@ -43,7 +44,12 @@ async function NewBookContent({ searchParams }: { searchParams: SearchParams }) 
       </form>
       {!query && <p className="text-sm text-gray-600">기억나는 제목이나 저자 이름으로 찾아보세요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error} 검색 버튼을 눌러 다시 시도할 수 있어요.</p>}
-      {query && !error && books.length === 0 && <p className="rounded border p-4 text-sm">검색 결과가 없어요. 다른 제목이나 저자명으로 찾아보세요.</p>}
+      {query && !error && books.length === 0 && (
+        <section className="space-y-3 rounded border border-gray-300 p-4" aria-label="직접 입력">
+          <p className="text-sm">검색 결과가 없어요. 제목과 저자를 직접 적어 담을 수 있어요.</p>
+          <SaveManualBookForm />
+        </section>
+      )}
       {books.length > 0 && (
         <section aria-label="검색 결과" className="space-y-4">
           <p className="text-sm text-gray-600">검색 결과 {books.length}권 · 도서 정보 제공: 예스24</p>
