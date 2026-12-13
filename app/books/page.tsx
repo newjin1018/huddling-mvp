@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getYes24Book, type Yes24Book } from "@/lib/yes24";
 import { getVerifiedYes24Images } from "@/lib/yes24-images";
+import { PriorityForm } from "./priority-form";
 
 type Entry = {
   id: string;
@@ -21,7 +22,7 @@ type ListedBook = {
   images: { coverUrl: string | null; spineUrl: string | null };
 };
 type BookView = "cover" | "spine";
-type SearchParams = Promise<{ added?: string; view?: string }>;
+type SearchParams = Promise<{ added?: string; priority?: string; view?: string }>;
 
 export default function BooksPage({ searchParams }: { searchParams: SearchParams }) {
   return <Suspense fallback={<main className="p-6">내 책 목록을 여는 중…</main>}><BooksContent searchParams={searchParams} /></Suspense>;
@@ -59,6 +60,7 @@ function BookCard({ item, view }: { item: ListedBook; view: BookView }) {
         {book?.productUrl && <a href={book.productUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline">예스24에서 보기</a>}
         {!book && entry.source_item_id && <p className="mt-2 text-xs text-gray-500">예스24 정보를 가져오지 못했어요. 나중에 새로고침해 주세요.</p>}
         {!imageUrl && <p className="mt-2 text-xs text-gray-500">{view === "cover" ? "표지" : "책등"} 예시 이미지</p>}
+        <PriorityForm bookId={entry.id} priority={entry.priority} view={view} />
       </div>
     </article>
   );
@@ -100,7 +102,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     }
   }));
-  const { added, view: viewParam } = await searchParams;
+  const { added, priority, view: viewParam } = await searchParams;
   const view: BookView = viewParam === "spine" ? "spine" : "cover";
 
   return (
@@ -109,6 +111,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       <p className="text-sm text-gray-600">{user.email}님, 반가워요.</p>
       <Link href="/books/new" className="inline-block rounded bg-black px-4 py-2 text-sm text-white">읽고 싶은 책 담기</Link>
       {added === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">책을 목록에 담았어요.</p>}
+      {priority === "changed" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">책의 우선순위를 바꿨어요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">목록을 불러오지 못했어요. DB 설정을 확인하고 다시 시도해 주세요.</p>}
       {!error && books.length === 0 && <div className="rounded border border-gray-300 p-6 text-gray-700">아직 등록한 책이 없어요.</div>}
       {!error && books.length > 0 && (
