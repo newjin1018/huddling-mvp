@@ -1,43 +1,107 @@
 import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { getYes24Book } from "@/lib/yes24";
+import { getYes24Book, type Yes24Book } from "@/lib/yes24";
+import { getVerifiedYes24Images } from "@/lib/yes24-images";
 
 type Entry = {
   id: string;
   source_item_id: string | null;
+  title: string | null;
+  author: string | null;
   priority: "now" | "later";
   reason: string | null;
 };
+type ListedBook = {
+  entry: Entry;
+  book: Yes24Book | null;
+  images: { coverUrl: string | null; spineUrl: string | null };
+};
+type BookView = "cover" | "spine";
+type SearchParams = Promise<{ added?: string; view?: string }>;
 
-export default function BooksPage({ searchParams }: { searchParams: Promise<{ added?: string }> }) {
+export default function BooksPage({ searchParams }: { searchParams: SearchParams }) {
   return <Suspense fallback={<main className="p-6">내 책 목록을 여는 중…</main>}><BooksContent searchParams={searchParams} /></Suspense>;
 }
 
-async function BooksContent({ searchParams }: { searchParams: Promise<{ added?: string }> }) {
+function BookCard({ item, view }: { item: ListedBook; view: BookView }) {
+  const { entry, book, images } = item;
+  const title = book?.title ?? entry.title ?? `책 정보 확인 중 · #${entry.source_item_id ?? "-"}`;
+  const author = book?.author ?? entry.author;
+  const imageUrl = view === "cover" ? images.coverUrl : images.spineUrl;
+
+  return (
+    <article className="flex gap-4 rounded border border-gray-300 p-4">
+      <div className="flex h-32 w-20 shrink-0 items-center justify-center bg-gray-100">
+        {imageUrl ? (
+          <Image
+            src={imageUrl}
+            alt={`${title} ${view === "cover" ? "표지" : "책등"}`}
+            width={view === "cover" ? 80 : 32}
+            height={128}
+            unoptimized
+            className="max-h-32 max-w-20 object-contain"
+          />
+        ) : (
+          <div className={view === "cover" ? "flex h-28 w-16 items-center justify-center border bg-white text-center text-xs text-gray-600" : "flex h-28 w-8 items-center justify-center border bg-white text-center text-xs text-gray-600"}>
+            예시
+          </div>
+        )}
+      </div>
+      <div className="min-w-0">
+        <h3 className="font-semibold">{title}</h3>
+        {author && <p className="mt-1 text-sm text-gray-600">{author}</p>}
+        <p className="mt-2 text-sm">{entry.priority === "now" ? "지금 당장 읽고 싶어요" : "나중에 읽고 싶어요"}</p>
+        {entry.reason && <p className="mt-1 text-sm">{entry.reason}</p>}
+        {book?.productUrl && <a href={book.productUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline">예스24에서 보기</a>}
+        {!book && entry.source_item_id && <p className="mt-2 text-xs text-gray-500">예스24 정보를 가져오지 못했어요. 나중에 새로고침해 주세요.</p>}
+        {!imageUrl && <p className="mt-2 text-xs text-gray-500">{view === "cover" ? "표지" : "책등"} 예시 이미지</p>}
+      </div>
+    </article>
+  );
+}
+
+function BookGroup({ title, items, view }: { title: string; items: ListedBook[]; view: BookView }) {
+  return (
+    <section aria-label={title} className="space-y-3">
+      <h2 className="text-lg font-semibold">{title} · {items.length}권</h2>
+      {items.length === 0 ? <p className="rounded border border-gray-300 p-4 text-sm text-gray-600">아직 이 목록에 담은 책이 없어요.</p> : items.map((item) => <BookCard key={item.entry.id} item={item} view={view} />)}
+    </section>
+  );
+}
+
+async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
   const { data, error } = await supabase
     .from("book_entries")
-    .select("id, source_item_id, priority, reason")
+    .select("id, source_item_id, title, author, priority, reason")
     .eq("owner_id", user.id)
     .eq("status", "wanted")
     .order("created_at", { ascending: false });
 
   const entries = (data ?? []) as Entry[];
-  const books = await Promise.all(entries.map(async (entry) => {
-    if (!entry.source_item_id) return { entry, book: null };
+  const books = await Promise.all(entries.map(async (entry): Promise<ListedBook> => {
+    if (!entry.source_item_id) return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     try {
-      return { entry, book: await getYes24Book(entry.source_item_id) };
+      const book = await getYes24Book(entry.source_item_id);
+      return {
+        entry,
+        book,
+        images: book ? await getVerifiedYes24Images(book) : { coverUrl: null, spineUrl: null },
+      };
     } catch {
-      return { entry, book: null };
+      return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     }
   }));
-  const { added } = await searchParams;
+  const { added, view: viewParam } = await searchParams;
+  const view: BookView = viewParam === "spine" ? "spine" : "cover";
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-2xl space-y-6 bg-white px-6 py-10 text-gray-900">
@@ -47,24 +111,16 @@ async function BooksContent({ searchParams }: { searchParams: Promise<{ added?: 
       {added === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">책을 목록에 담았어요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">목록을 불러오지 못했어요. DB 설정을 확인하고 다시 시도해 주세요.</p>}
       {!error && books.length === 0 && <div className="rounded border border-gray-300 p-6 text-gray-700">아직 등록한 책이 없어요.</div>}
-      {books.length > 0 && (
-        <section aria-label="읽고 싶은 책" className="space-y-3">
-          <h2 className="text-lg font-semibold">읽고 싶은 책</h2>
-          {books.map(({ entry, book }) => (
-            <article key={entry.id} className="flex gap-4 rounded border border-gray-300 p-4">
-              {book?.coverUrl ? <Image src={book.coverUrl} alt={`${book.title} 표지`} width={80} height={112} unoptimized className="h-28 w-20 shrink-0 object-contain" /> : <div className="flex h-28 w-20 shrink-0 items-center justify-center bg-gray-100 text-center text-xs text-gray-600">{book ? "예시 이미지" : "표지 확인 중"}</div>}
-              <div className="min-w-0">
-                <h3 className="font-semibold">{book?.title ?? `책 정보 확인 중 · #${entry.source_item_id ?? "-"}`}</h3>
-                {book && <p className="text-sm text-gray-600">{book.author}</p>}
-                <p className="mt-2 text-sm font-medium">{entry.priority === "now" ? "지금 당장 읽고 싶어요" : "나중에 읽고 싶어요"}</p>
-                {entry.reason && <p className="mt-1 text-sm">{entry.reason}</p>}
-                {book?.productUrl && <a href={book.productUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline">예스24에서 보기</a>}
-                {!book && <p className="mt-2 text-xs text-gray-500">예스24 정보를 가져오지 못했어요. 나중에 새로고침해 주세요.</p>}
-              </div>
-            </article>
-          ))}
-          <p className="text-xs text-gray-500">도서 정보 제공: 예스24 · 표지가 등록되지 않은 도서는 대체 이미지일 수 있어요.</p>
-        </section>
+      {!error && books.length > 0 && (
+        <>
+          <div className="flex gap-2" aria-label="책 이미지 보기 방식">
+            <form action="/books" method="get"><button name="view" value="cover" type="submit" aria-pressed={view === "cover"} className={view === "cover" ? "rounded bg-black px-3 py-2 text-sm text-white" : "rounded border px-3 py-2 text-sm"}>표지 보기</button></form>
+            <form action="/books" method="get"><button name="view" value="spine" type="submit" aria-pressed={view === "spine"} className={view === "spine" ? "rounded bg-black px-3 py-2 text-sm text-white" : "rounded border px-3 py-2 text-sm"}>책등 보기</button></form>
+          </div>
+          <BookGroup title="지금 당장 읽고 싶어요" items={books.filter(({ entry }) => entry.priority === "now")} view={view} />
+          <BookGroup title="나중에 읽고 싶어요" items={books.filter(({ entry }) => entry.priority === "later")} view={view} />
+          <p className="text-xs text-gray-500">도서 정보 제공: 예스24 · 실제 사진을 확인할 수 없으면 예시 이미지로 표시해요.</p>
+        </>
       )}
     </main>
   );
