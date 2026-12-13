@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getYes24Book, type Yes24Book } from "@/lib/yes24";
 import { getVerifiedYes24Images } from "@/lib/yes24-images";
 import { PriorityForm } from "./priority-form";
+import { AcquireForm } from "./acquire-form";
 
 type Entry = {
   id: string;
@@ -14,6 +15,7 @@ type Entry = {
   title: string | null;
   author: string | null;
   priority: "now" | "later";
+  status: "wanted" | "acquired";
   reason: string | null;
 };
 type ListedBook = {
@@ -22,7 +24,7 @@ type ListedBook = {
   images: { coverUrl: string | null; spineUrl: string | null };
 };
 type BookView = "cover" | "spine";
-type SearchParams = Promise<{ added?: string; priority?: string; view?: string }>;
+type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; view?: string }>;
 
 export default function BooksPage({ searchParams }: { searchParams: SearchParams }) {
   return <Suspense fallback={<main className="p-6">내 책 목록을 여는 중…</main>}><BooksContent searchParams={searchParams} /></Suspense>;
@@ -55,12 +57,15 @@ function BookCard({ item, view }: { item: ListedBook; view: BookView }) {
       <div className="min-w-0">
         <h3 className="font-semibold">{title}</h3>
         {author && <p className="mt-1 text-sm text-gray-600">{author}</p>}
-        <p className="mt-2 text-sm">{entry.priority === "now" ? "지금 당장 읽고 싶어요" : "나중에 읽고 싶어요"}</p>
+        {entry.status === "wanted" && <p className="mt-2 text-sm">{entry.priority === "now" ? "지금 당장 읽고 싶어요" : "나중에 읽고 싶어요"}</p>}
         {entry.reason && <p className="mt-1 text-sm">{entry.reason}</p>}
         {book?.productUrl && <a href={book.productUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline">예스24에서 보기</a>}
         {!book && entry.source_item_id && <p className="mt-2 text-xs text-gray-500">예스24 정보를 가져오지 못했어요. 나중에 새로고침해 주세요.</p>}
         {!imageUrl && <p className="mt-2 text-xs text-gray-500">{view === "cover" ? "표지" : "책등"} 예시 이미지</p>}
-        <PriorityForm bookId={entry.id} priority={entry.priority} view={view} />
+        {entry.status === "wanted" && <>
+          <PriorityForm bookId={entry.id} priority={entry.priority} view={view} />
+          <AcquireForm bookId={entry.id} view={view} />
+        </>}
       </div>
     </article>
   );
@@ -83,9 +88,9 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
 
   const { data, error } = await supabase
     .from("book_entries")
-    .select("id, source_item_id, title, author, priority, reason")
+    .select("id, source_item_id, title, author, priority, status, reason")
     .eq("owner_id", user.id)
-    .eq("status", "wanted")
+    .in("status", ["wanted", "acquired"])
     .order("created_at", { ascending: false });
 
   const entries = (data ?? []) as Entry[];
@@ -102,7 +107,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     }
   }));
-  const { added, priority, view: viewParam } = await searchParams;
+  const { acquired, added, priority, view: viewParam } = await searchParams;
   const view: BookView = viewParam === "spine" ? "spine" : "cover";
 
   return (
@@ -112,6 +117,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       <Link href="/books/new" className="inline-block rounded bg-black px-4 py-2 text-sm text-white">읽고 싶은 책 담기</Link>
       {added === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">책을 목록에 담았어요.</p>}
       {priority === "changed" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">책의 우선순위를 바꿨어요.</p>}
+      {acquired === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">산 책 목록으로 옮겼어요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">목록을 불러오지 못했어요. DB 설정을 확인하고 다시 시도해 주세요.</p>}
       {!error && books.length === 0 && <div className="rounded border border-gray-300 p-6 text-gray-700">아직 등록한 책이 없어요.</div>}
       {!error && books.length > 0 && (
@@ -120,8 +126,9 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
             <form action="/books" method="get"><button name="view" value="cover" type="submit" aria-pressed={view === "cover"} className={view === "cover" ? "rounded bg-black px-3 py-2 text-sm text-white" : "rounded border px-3 py-2 text-sm"}>표지 보기</button></form>
             <form action="/books" method="get"><button name="view" value="spine" type="submit" aria-pressed={view === "spine"} className={view === "spine" ? "rounded bg-black px-3 py-2 text-sm text-white" : "rounded border px-3 py-2 text-sm"}>책등 보기</button></form>
           </div>
-          <BookGroup title="지금 당장 읽고 싶어요" items={books.filter(({ entry }) => entry.priority === "now")} view={view} />
-          <BookGroup title="나중에 읽고 싶어요" items={books.filter(({ entry }) => entry.priority === "later")} view={view} />
+          <BookGroup title="지금 당장 읽고 싶어요" items={books.filter(({ entry }) => entry.status === "wanted" && entry.priority === "now")} view={view} />
+          <BookGroup title="나중에 읽고 싶어요" items={books.filter(({ entry }) => entry.status === "wanted" && entry.priority === "later")} view={view} />
+          <BookGroup title="산 책" items={books.filter(({ entry }) => entry.status === "acquired")} view={view} />
           <p className="text-xs text-gray-500">도서 정보 제공: 예스24 · 실제 사진을 확인할 수 없으면 예시 이미지로 표시해요.</p>
         </>
       )}
