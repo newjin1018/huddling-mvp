@@ -29,7 +29,7 @@ type ListedBook = {
   images: { coverUrl: string | null; spineUrl: string | null };
 };
 type BookView = "cover" | "spine";
-type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; finished?: string; view?: string }>;
+type SearchParams = Promise<{ acquired?: string; added?: string; priority?: string; reading?: string; finished?: string; directFinished?: string; view?: string }>;
 
 export default function BooksPage({ searchParams }: { searchParams: SearchParams }) {
   return <Suspense fallback={<main className="p-6">내 책 목록을 여는 중…</main>}><BooksContent searchParams={searchParams} /></Suspense>;
@@ -116,7 +116,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       return { entry, book: null, images: { coverUrl: null, spineUrl: null } };
     }
   }));
-  const { acquired, added, priority, reading, finished, view: viewParam } = await searchParams;
+  const { acquired, added, priority, reading, finished, directFinished, view: viewParam } = await searchParams;
   const view: BookView = viewParam === "spine" ? "spine" : "cover";
 
   return (
@@ -129,6 +129,7 @@ async function BooksContent({ searchParams }: { searchParams: SearchParams }) {
       {acquired === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">산 책 목록으로 옮겼어요.</p>}
       {reading === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">읽는 중 목록으로 옮겼어요.</p>}
       {finished === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">다 읽음 목록으로 옮겼어요.</p>}
+      {directFinished === "1" && <p role="status" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">예전에 다 읽은 책을 등록했어요.</p>}
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">목록을 불러오지 못했어요. DB 설정을 확인하고 다시 시도해 주세요.</p>}
       {!error && books.length === 0 && <div className="rounded border border-gray-300 p-6 text-gray-700">아직 등록한 책이 없어요.</div>}
       {!error && books.length > 0 && (
